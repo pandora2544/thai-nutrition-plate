@@ -1,7 +1,7 @@
 name: test
 on: [push, pull_request]
 permissions:
-  contents: read
+  contents: write
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -10,5 +10,26 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - run: node --check app.js && node --check calc.js && node --check sw.js
-      - run: node tests/calc.test.cjs
+      - run: node --check app.js && node --check calc.js && node --check plate.js && node --check icons.js && node --check sw.js
+      - name: Calculation tests
+        run: node tests/calc.test.cjs
+      - name: Data audit (writes docs/DATA_AUDIT_TH.md, fails on impossible values)
+        run: python3 tools/audit_data.py
+      - name: Rebuild eLearning file and service-worker cache name
+        run: python3 tools/build_offline.py
+      - name: Print test (headless Chrome)
+        run: |
+          sudo apt-get install -y -qq poppler-utils >/dev/null
+          python3 tests/print_test.py
+      # someone forgot to rebuild: commit the rebuilt files so the eLearning zip and the web
+      # version never drift from the code (pushes made with GITHUB_TOKEN do not re-trigger this)
+      - name: Commit rebuilt files if they changed
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          if [ -n "$(git status --porcelain sw.js dist docs/DATA_AUDIT_TH.md)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898210+github-actions[bot]@users.noreply.github.com"
+            git add sw.js dist docs/DATA_AUDIT_TH.md
+            git commit -m "Rebuild offline file and data audit [automatic]"
+            git push
+          fi

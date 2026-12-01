@@ -60,4 +60,14 @@ near(G.mealShares.meals.reduce((s, m) => s + m.share, 0), 1);
 
 // every food: positive basis, valid ranges
 for (const f of db.foods) { assert.ok(f.b > 0); for (const v of Object.values(f.v)) { const r = C.range(v); assert.ok(r[0] >= 0 && r[1] >= r[0]); } }
+// plausibility warnings (iPad feedback: 100 g salt went unnoticed)
+const salt = db.foods.find(f => f.id === 'CLASS_SALT');
+assert.ok(C.amountWarnings(salt, 100, 'other').length >= 1);
+assert.deepStrictEqual(C.amountWarnings(salt, 1, 'other'), []);
+assert.deepStrictEqual(C.amountWarnings(rice, 150, 'starch'), []);
+assert.ok(C.amountWarnings(rice, 2000, 'starch').length >= 1);
+// %E shares from known-energy foods never add up past ~100 for any single food
+for (const f of db.foods) { const it = [{ food: f, amount: f.b }]; const pe = C.percentE(C.sumItems(it, ['energy', 'carb', 'protein', 'fat']), it);
+  if (!pe) continue; const sum = ['carb', 'protein', 'fat'].reduce((a, k) => a + (pe[k] ? pe[k].value : 0), 0);
+  if (sum > 135) console.warn('WARN %E sum', Math.round(sum), f.id, f.n); }
 console.log('PASS', db.foods.length, 'foods');

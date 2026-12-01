@@ -98,6 +98,7 @@ footer{color:var(--muted);font-size:12.5px;padding-bottom:30px}
 #toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,20px);background:#1d2b27;color:#fff;padding:10px 18px;border-radius:999px;font-size:14.5px;opacity:0;transition:.25s;pointer-events:none;z-index:9}
 #toast.show{opacity:1;transform:translate(-50%,0)}
 @media(prefers-reduced-motion:reduce){.pcard,#toast{transition:none}}
+.warnline{color:#8a4b0b;background:#fff4e2;border-radius:8px;padding:3px 8px;margin-top:4px;font-size:.85rem}
 
 </style>
 </head>
@@ -266,6 +267,20 @@ footer{color:var(--muted);font-size:12.5px;padding-bottom:30px}
     return out;
   }
 
+  /* Plausibility checks for one plate item, so a typo or an untouched default is flagged
+     instead of silently inflating the day (e.g. 100 g iodized salt). */
+  const LIMIT = { grams: 600, fatOrSeasoning: 30, units: 10, sodium: 2000, energy: 1200 };
+  function amountWarnings(food, amount, area) {
+    const w = [], s = scaleFood(food, amount), g = ['g', 'ml'].includes(food.u);
+    const lo = k => (s[k] ? s[k][0] : null);
+    if (g && amount > LIMIT.grams) w.push(`ปริมาณ ${Math.round(amount)} ${food.u} มากผิดปกติสำหรับหนึ่งรายการ`);
+    if (g && ['fat', 'other'].includes(area || food.g) && amount > LIMIT.fatOrSeasoning) w.push(`ไขมัน/เครื่องปรุง ${Math.round(amount)} ${food.u} เกิน ${LIMIT.fatOrSeasoning} ${food.u} ต่อรายการ`);
+    if (!g && amount > LIMIT.units) w.push(`${amount} ${food.u} มากผิดปกติ`);
+    if (lo('sodium') != null && lo('sodium') > LIMIT.sodium) w.push(`โซเดียมรายการเดียว ${Math.round(lo('sodium'))} mg`);
+    if (lo('energy') != null && lo('energy') > LIMIT.energy) w.push(`พลังงานรายการเดียว ${Math.round(lo('energy'))} kcal`);
+    return w;
+  }
+
   function bmrFemale(rules, age, weight) {
     const a = Number(age), w = Number(weight);
     if (!(a >= 18 && a <= 60)) throw Error('สูตรในเวอร์ชันนี้รองรับอายุ 18–60 ปี');
@@ -325,7 +340,7 @@ footer{color:var(--muted);font-size:12.5px;padding-bottom:30px}
     return p;
   }
 
-  const api = { profile, range, checkAmount, kcalPerUnit, toBaseAmount, scaleFood, sumItems, percentE, bmrFemale, needs, MAC_KCAL };
+  const api = { amountWarnings, LIMIT, profile, range, checkAmount, kcalPerUnit, toBaseAmount, scaleFood, sumItems, percentE, bmrFemale, needs, MAC_KCAL };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Calc = api;
 })(this);
 
@@ -583,7 +598,7 @@ footer{color:var(--muted);font-size:12.5px;padding-bottom:30px}
           <div class="cart-ctl"><input data-i="${i}" data-f="value" type="number" step="any" value="${esc(it.value)}" aria-label="ปริมาณ">
           <select data-i="${i}" data-f="mode" aria-label="หน่วย"><option value="unit"${it.mode !== 'kcal' ? ' selected' : ''}>${esc(unitTh(f.u))}<\/option><option value="kcal"${it.mode === 'kcal' ? ' selected' : ''}>kcal<\/option><\/select>
           <span class="cart-k">${c.error ? '' : '= ' + fmt(c.amount, 0) + ' ' + esc(unitTh(f.u)) + ' · '}${kc}<\/span><\/div>
-          ${c.error ? `<div class="err">${esc(c.error)}<\/div>` : ''}
+          ${c.error ? `<div class="err">${esc(c.error)}<\/div>` : Calc.amountWarnings(f, c.amount, ar).map(w => `<div class="warnline">ตรวจปริมาณ: ${esc(w)}<\/div>`).join('')}${!c.error && !c.s.energy ? '<div class="na">ไม่มีค่าพลังงาน จึงไม่นับในพลังงานและ %E<\/div>' : ''}
           <label class="cart-area">ช่องบนจาน <select data-i="${i}" data-f="area">${Object.entries(Plate.AREAS).map(([k, a]) => `<option value="${k}"${k === ar ? ' selected' : ''}>${esc(a.label)}<\/option>`).join('')}<\/select><\/label>
         <\/div><button class="x" data-del="${i}" title="เอาออกจากจาน" aria-label="เอาออกจากจาน">×<\/button><\/li>`;
     }).join('') + `<\/ul>${items.length ? '' : '<p class="na">ยังไม่มีอาหารในจาน<\/p>'}
@@ -640,9 +655,11 @@ footer{color:var(--muted);font-size:12.5px;padding-bottom:30px}
     const per = {}, all = [];
     for (const m of D.mealShares.meals) { const ok = state.meals[m.id].map(itemCalc).filter(c => !c.error).map(c => ({ food: c.f, amount: c.amount })); per[m.id] = Calc.sumItems(ok, KEYS); all.push(...ok); }
     const day = Calc.sumItems(all, KEYS), pe = Calc.percentE(day, all);
+    const warns = [];
+    for (const m of D.mealShares.meals) state.meals[m.id].forEach((it, i) => { const c = itemCalc(it); if (!c.error) Calc.amountWarnings(c.f, c.amount, it.area || c.f.g).forEach(w => warns.push(`${m.label} #${i + 1} ${c.f.n}: ${w}`)); });
     const show = !practice() || state.checked;
     const rows = KEYS.filter(k => MAIN.includes(k) ? (p.targets[k] || ['energy', 'carb', 'protein', 'fat', 'la', 'ala', 'satfat'].includes(k)) : p.targets[k]);
-    let h = `<h2>${Icons.ICON.three}สรุปทั้งวัน · ${esc(p.label)}<\/h2><div class="scroll"><table><tr><th>สารอาหาร<\/th><th class="num">เป้าทั้งวัน<\/th>` +
+    let h = `<h2>${Icons.ICON.three}สรุปทั้งวัน · ${esc(p.label)}<\/h2>${warns.length ? `<div class="note warn"><b>ตรวจปริมาณก่อนส่ง<\/b><br>${warns.map(esc).join('<br>')}<\/div>` : ''}<div class="scroll"><table><tr><th>สารอาหาร<\/th><th class="num">เป้าทั้งวัน<\/th>` +
       D.mealShares.meals.map(m => `<th class="num">${esc(m.label)}<\/th>`).join('') + `<th class="num">รวม<\/th><th class="num">%E<\/th><th>ผลตรวจ<\/th><\/tr>` +
       rows.map(k => {
         const d = day[k], j = show ? judge(k, d, p, pe) : ['', 'กด "ตรวจจาน"'];

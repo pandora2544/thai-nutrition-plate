@@ -73,6 +73,20 @@
     return out;
   }
 
+  /* Plausibility checks for one plate item, so a typo or an untouched default is flagged
+     instead of silently inflating the day (e.g. 100 g iodized salt). */
+  const LIMIT = { grams: 600, fatOrSeasoning: 30, units: 10, sodium: 2000, energy: 1200 };
+  function amountWarnings(food, amount, area) {
+    const w = [], s = scaleFood(food, amount), g = ['g', 'ml'].includes(food.u);
+    const lo = k => (s[k] ? s[k][0] : null);
+    if (g && amount > LIMIT.grams) w.push(`ปริมาณ ${Math.round(amount)} ${food.u} มากผิดปกติสำหรับหนึ่งรายการ`);
+    if (g && ['fat', 'other'].includes(area || food.g) && amount > LIMIT.fatOrSeasoning) w.push(`ไขมัน/เครื่องปรุง ${Math.round(amount)} ${food.u} เกิน ${LIMIT.fatOrSeasoning} ${food.u} ต่อรายการ`);
+    if (!g && amount > LIMIT.units) w.push(`${amount} ${food.u} มากผิดปกติ`);
+    if (lo('sodium') != null && lo('sodium') > LIMIT.sodium) w.push(`โซเดียมรายการเดียว ${Math.round(lo('sodium'))} mg`);
+    if (lo('energy') != null && lo('energy') > LIMIT.energy) w.push(`พลังงานรายการเดียว ${Math.round(lo('energy'))} kcal`);
+    return w;
+  }
+
   function bmrFemale(rules, age, weight) {
     const a = Number(age), w = Number(weight);
     if (!(a >= 18 && a <= 60)) throw Error('สูตรในเวอร์ชันนี้รองรับอายุ 18–60 ปี');
@@ -132,6 +146,6 @@
     return p;
   }
 
-  const api = { profile, range, checkAmount, kcalPerUnit, toBaseAmount, scaleFood, sumItems, percentE, bmrFemale, needs, MAC_KCAL };
+  const api = { amountWarnings, LIMIT, profile, range, checkAmount, kcalPerUnit, toBaseAmount, scaleFood, sumItems, percentE, bmrFemale, needs, MAC_KCAL };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Calc = api;
 })(this);

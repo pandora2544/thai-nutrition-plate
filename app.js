@@ -121,7 +121,7 @@
           <div class="cart-ctl"><input data-i="${i}" data-f="value" type="number" step="any" value="${esc(it.value)}" aria-label="ปริมาณ">
           <select data-i="${i}" data-f="mode" aria-label="หน่วย"><option value="unit"${it.mode !== 'kcal' ? ' selected' : ''}>${esc(unitTh(f.u))}</option><option value="kcal"${it.mode === 'kcal' ? ' selected' : ''}>kcal</option></select>
           <span class="cart-k">${c.error ? '' : '= ' + fmt(c.amount, 0) + ' ' + esc(unitTh(f.u)) + ' · '}${kc}</span></div>
-          ${c.error ? `<div class="err">${esc(c.error)}</div>` : ''}
+          ${c.error ? `<div class="err">${esc(c.error)}</div>` : Calc.amountWarnings(f, c.amount, ar).map(w => `<div class="warnline">ตรวจปริมาณ: ${esc(w)}</div>`).join('')}${!c.error && !c.s.energy ? '<div class="na">ไม่มีค่าพลังงาน จึงไม่นับในพลังงานและ %E</div>' : ''}
           <label class="cart-area">ช่องบนจาน <select data-i="${i}" data-f="area">${Object.entries(Plate.AREAS).map(([k, a]) => `<option value="${k}"${k === ar ? ' selected' : ''}>${esc(a.label)}</option>`).join('')}</select></label>
         </div><button class="x" data-del="${i}" title="เอาออกจากจาน" aria-label="เอาออกจากจาน">×</button></li>`;
     }).join('') + `</ul>${items.length ? '' : '<p class="na">ยังไม่มีอาหารในจาน</p>'}
@@ -178,9 +178,11 @@
     const per = {}, all = [];
     for (const m of D.mealShares.meals) { const ok = state.meals[m.id].map(itemCalc).filter(c => !c.error).map(c => ({ food: c.f, amount: c.amount })); per[m.id] = Calc.sumItems(ok, KEYS); all.push(...ok); }
     const day = Calc.sumItems(all, KEYS), pe = Calc.percentE(day, all);
+    const warns = [];
+    for (const m of D.mealShares.meals) state.meals[m.id].forEach((it, i) => { const c = itemCalc(it); if (!c.error) Calc.amountWarnings(c.f, c.amount, it.area || c.f.g).forEach(w => warns.push(`${m.label} #${i + 1} ${c.f.n}: ${w}`)); });
     const show = !practice() || state.checked;
     const rows = KEYS.filter(k => MAIN.includes(k) ? (p.targets[k] || ['energy', 'carb', 'protein', 'fat', 'la', 'ala', 'satfat'].includes(k)) : p.targets[k]);
-    let h = `<h2>${Icons.ICON.three}สรุปทั้งวัน · ${esc(p.label)}</h2><div class="scroll"><table><tr><th>สารอาหาร</th><th class="num">เป้าทั้งวัน</th>` +
+    let h = `<h2>${Icons.ICON.three}สรุปทั้งวัน · ${esc(p.label)}</h2>${warns.length ? `<div class="note warn"><b>ตรวจปริมาณก่อนส่ง</b><br>${warns.map(esc).join('<br>')}</div>` : ''}<div class="scroll"><table><tr><th>สารอาหาร</th><th class="num">เป้าทั้งวัน</th>` +
       D.mealShares.meals.map(m => `<th class="num">${esc(m.label)}</th>`).join('') + `<th class="num">รวม</th><th class="num">%E</th><th>ผลตรวจ</th></tr>` +
       rows.map(k => {
         const d = day[k], j = show ? judge(k, d, p, pe) : ['', 'กด "ตรวจจาน"'];

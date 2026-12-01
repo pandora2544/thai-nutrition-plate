@@ -6,7 +6,7 @@ Usage: python3 tools/build_offline.py            -> dist/Thai_Nutrition_Plate_Of
 Nothing is fetched at run time: CSS, scripts, foods, DRI groups and ingredient images are all inlined,
 so the file works when opened from Moodle, from a USB stick, or with no internet.
 """
-import base64, json, os, re, zipfile
+import base64, hashlib, json, os, re, sys, zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DIST = os.path.join(ROOT, 'dist')
@@ -22,7 +22,26 @@ def safe(js):  # text placed inside <script> must not close the tag early
     return js.replace('</', '<\\/')
 
 
+APP_FILES = ['index.html', 'style.css', 'icons.js', 'calc.js', 'plate.js', 'app.js',
+             'data/foods.json', 'data/groups.json', 'data/images.json']
+
+
+def stamp_service_worker():
+    """Cache name follows the content, so a release can never be served stale because
+    someone forgot to bump it by hand."""
+    h = hashlib.sha256()
+    for f in APP_FILES:
+        h.update(read(f, 'rb'))
+    for i in json.loads(read('data/images.json')):
+        h.update(read(f'img/{i}.webp', 'rb'))
+    sw = read('sw.js')
+    new = re.sub(r"const CACHE = '[^']*';", f"const CACHE = 'tnp-{h.hexdigest()[:10]}';", sw)
+    with open(os.path.join(ROOT, 'sw.js'), 'w', encoding='utf-8') as f:
+        f.write(new)
+
+
 def main():
+    stamp_service_worker()
     html = read('index.html')
     foods = json.loads(read('data/foods.json'))
     groups = json.loads(read('data/groups.json'))
@@ -48,8 +67,11 @@ def main():
 
     zpath = os.path.join(DIST, 'Thai_Nutrition_Plate_eLearning.zip')
     with zipfile.ZipFile(zpath, 'w', zipfile.ZIP_DEFLATED) as z:
-        z.write(out, NAME)
-        z.write(os.path.join(ROOT, 'docs', 'README_ELEARNING_TH.md'), 'README_TH.md')
+        for src, name in [(out, NAME), (os.path.join(ROOT, 'docs', 'README_ELEARNING_TH.md'), 'README_TH.md')]:
+            zi = zipfile.ZipInfo(name, date_time=(2026, 1, 1, 0, 0, 0))  # fixed date: same input, same zip
+            zi.compress_type = zipfile.ZIP_DEFLATED
+            with open(src, 'rb') as f:
+                z.writestr(zi, f.read())
     print(f'{out}  {os.path.getsize(out) / 1e6:.2f} MB · {len(foods["foods"])} foods · {len(images)} images')
     print(f'{zpath}  {os.path.getsize(zpath) / 1e6:.2f} MB')
 
