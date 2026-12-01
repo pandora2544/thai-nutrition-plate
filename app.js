@@ -126,7 +126,7 @@
         </div><button class="x" data-del="${i}" title="เอาออกจากจาน" aria-label="เอาออกจากจาน">×</button></li>`;
     }).join('') + `</ul>${items.length ? '' : '<p class="na">ยังไม่มีอาหารในจาน</p>'}
       <p class="note">C ${fmt(tot.carb.lo, 1)} g · P ${fmt(tot.protein.lo, 1)} g · ไขมัน ${fmt(tot.fat.lo, 1)} g · n.a. = ไม่มีข้อมูล ไม่ใช่ 0</p>
-      <p><button class="btn" data-go="3">ดูสรุปทั้งวัน →</button></p>`;
+      <p class="noprint"><button class="btn" data-go="3">ดูสรุปทั้งวัน →</button></p>`;
     $('#side').innerHTML = h;
   }
 
@@ -160,7 +160,7 @@
     if (k === 'protein') return total.lo >= p.protein ? ['ok', 'ผ่าน'] : inc ? ['unk', 'ยังยืนยันไม่ได้'] : ['bad', 'ต่ำกว่าเกณฑ์'];
     const r = peRange(k, p);
     if (r) { const x = pe && pe[k]; if (!x) return ['unk', 'คำนวณ %E ไม่ได้'];
-      if (r[1] != null && x.value > r[1]) return ['bad', 'เกินช่วง']; if (r[0] != null && x.value < r[0]) return x.incomplete ? ['unk', 'ยังยืนยันไม่ได้'] : ['bad', 'ต่ำกว่าช่วง']; return x.incomplete ? ['unk', 'ผ่านจากค่าที่ทราบ'] : ['ok', 'ผ่าน']; }
+      if (r[1] != null && x.value > r[1]) return x.excluded ? ['unk', 'ยังยืนยันไม่ได้'] : ['bad', 'เกินช่วง']; if (r[0] != null && x.value < r[0]) return x.incomplete ? ['unk', 'ยังยืนยันไม่ได้'] : ['bad', 'ต่ำกว่าช่วง']; return x.incomplete ? ['unk', 'ผ่านจากค่าที่ทราบ'] : ['ok', 'ผ่าน']; }
     const t = p.targets[k]; if (!t || t.none) return ['', ''];
     if (t.min != null) return total.lo >= t.min ? ['ok', inc ? 'ถึงเกณฑ์จากค่าที่ทราบ' : 'ผ่าน'] : inc ? ['unk', 'ยังยืนยันไม่ได้'] : ['bad', 'ต่ำกว่าเกณฑ์'];
     if (t.max != null) return total.hi > t.max ? ['bad', 'เกินเกณฑ์'] : inc ? ['unk', 'ยังยืนยันไม่ได้'] : ['ok', 'ผ่าน'];
