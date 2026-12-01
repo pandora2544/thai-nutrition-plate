@@ -69,7 +69,7 @@ def main():
     with zipfile.ZipFile(zpath, 'w', zipfile.ZIP_DEFLATED) as z:
         for src, name in [(out, NAME), (os.path.join(ROOT, 'docs', 'README_ELEARNING_TH.md'), 'README_TH.md')]:
             zi = zipfile.ZipInfo(name, date_time=(2026, 1, 1, 0, 0, 0))  # fixed date: same input, same zip
-            zi.compress_type = zipfile.ZIP_DEFLATED
+            zi.compress_type = zipfile.ZIP_STORED  # no compression: identical bytes on any machine
             with open(src, 'rb') as f:
                 z.writestr(zi, f.read())
     print(f'{out}  {os.path.getsize(out) / 1e6:.2f} MB · {len(foods["foods"])} foods · {len(images)} images')
