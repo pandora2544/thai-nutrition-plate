@@ -29,6 +29,14 @@ assert.strictEqual(t.iodine.known, 0); assert.strictEqual(t.iodine.missing, 2);
 // %E from summed grams
 const pe = C.percentE(C.sumItems([{ food: rice, amount: 100 }], ['energy', 'carb', 'protein', 'fat', 'la', 'ala', 'satfat']));
 near(pe.carb.value, 28.17 * 4 / 130 * 100, 1e-3);
+// iPad bug 2026-12-01: fried cashew has fat but no energy; its fat must not be divided by the other foods' energy
+const cashew = db.foods.find(f => f.id === 'DRI0418');
+assert.ok(cashew.v.fat && cashew.v.energy == null);
+const mix = [{ food: rice, amount: 100 }, { food: cashew, amount: 100 }];
+const pe2 = C.percentE(C.sumItems(mix, ['energy', 'carb', 'protein', 'fat']), mix);
+assert.ok(pe2.fat.value < 100, 'fat %E ' + pe2.fat.value);
+near(pe2.fat.value, C.range(rice.v.fat)[0] * 9 / 130 * 100, 1e-3);
+assert.strictEqual(pe2.fat.excluded, 1); assert.ok(pe2.fat.incomplete);
 
 // worksheet case numbers (A-P, A-L) via calc mode
 const a = C.profile(G, { groupId: 'p2', base: 'a19', mode: 'calc', age: 26, weight: 53, pal: 1.4, activity: true });

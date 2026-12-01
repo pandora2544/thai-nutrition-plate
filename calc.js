@@ -53,14 +53,22 @@
   }
 
   /* %E computed from summed grams over summed energy (never averaged per meal). */
-  function percentE(totals) {
+  /* %E: grams of a nutrient x kcal/g over energy, counting only foods whose energy is known,
+     so a food with fat but no energy value cannot push fat above 100%E. */
+  function percentE(totals, items) {
+    let excluded = 0;
+    if (items) {
+      const known = items.filter(it => scaleFood(it.food, it.amount).energy);
+      excluded = items.length - known.length;
+      totals = sumItems(known, ['energy', ...Object.keys(MAC_KCAL)]);
+    }
     const e = totals.energy;
     if (!e || e.known === 0 || e.lo <= 0) return null;
     const out = {};
     for (const [k, f] of Object.entries(MAC_KCAL)) {
       const t = totals[k];
       if (!t || t.known === 0) { out[k] = null; continue; }
-      out[k] = { value: t.lo * f / e.lo * 100, incomplete: t.missing > 0 || e.missing > 0 };
+      out[k] = { value: t.lo * f / e.lo * 100, incomplete: t.missing > 0 || e.missing > 0 || excluded > 0, excluded };
     }
     return out;
   }

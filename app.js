@@ -177,20 +177,20 @@
     if (!p || p.error || p.breastMilkOnly) { $('#step3').innerHTML = '<p>กรอกข้อมูลในขั้นที่ ① ให้ครบก่อน</p>'; return; }
     const per = {}, all = [];
     for (const m of D.mealShares.meals) { const ok = state.meals[m.id].map(itemCalc).filter(c => !c.error).map(c => ({ food: c.f, amount: c.amount })); per[m.id] = Calc.sumItems(ok, KEYS); all.push(...ok); }
-    const day = Calc.sumItems(all, KEYS), pe = Calc.percentE(day);
+    const day = Calc.sumItems(all, KEYS), pe = Calc.percentE(day, all);
     const show = !practice() || state.checked;
     const rows = KEYS.filter(k => MAIN.includes(k) ? (p.targets[k] || ['energy', 'carb', 'protein', 'fat', 'la', 'ala', 'satfat'].includes(k)) : p.targets[k]);
     let h = `<h2>${Icons.ICON.three}สรุปทั้งวัน · ${esc(p.label)}</h2><div class="scroll"><table><tr><th>สารอาหาร</th><th class="num">เป้าทั้งวัน</th>` +
       D.mealShares.meals.map(m => `<th class="num">${esc(m.label)}</th>`).join('') + `<th class="num">รวม</th><th class="num">%E</th><th>ผลตรวจ</th></tr>` +
       rows.map(k => {
         const d = day[k], j = show ? judge(k, d, p, pe) : ['', 'กด "ตรวจจาน"'];
-        const x = pe && pe[k] ? fmt(pe[k].value, 1) + '%' : '';
+        const x = pe && pe[k] ? fmt(pe[k].value, 1) + '%' + (pe[k].excluded ? '†' : '') : '';
         return `<tr><td>${esc(NUT[k].label)} <small class="na">${esc(NUT[k].unit)}</small></td><td class="num">${esc(targetText(k, p))}</td>` +
           D.mealShares.meals.map(m => { const c = per[m.id][k]; return `<td class="num">${c.known ? fmt(c.lo, 2) : c.missing ? '<span class="na">n.a.</span>' : '–'}</td>`; }).join('') +
           `<td class="num"><b>${d.known ? fmt(d.lo, 2) : d.missing ? '<span class="na">n.a.</span>' : '–'}</b>${d.missing ? `<br><span class="na" title="${esc(d.missingNames.join(', '))}">ขาดข้อมูล ${d.missing} รายการ</span>` : ''}</td>
           <td class="num">${x}</td><td class="${j[0]}">${esc(j[1])}</td></tr>`;
       }).join('') + `</table></div>
-      <p class="note">%E คิดจากผลรวมกรัมทั้งวัน (C, P × 4; ไขมัน, LA, ALA, SFA × 9) ÷ พลังงานรวม ไม่เฉลี่ย % ของแต่ละมื้อ · "ยังยืนยันไม่ได้" = ยอดจากค่าที่ทราบยังไม่ถึงเกณฑ์ และมีรายการที่ไม่มีข้อมูล · * = ค่าฝึกในใบงาน</p>
+      <p class="note">%E คิดจากผลรวมกรัมทั้งวัน (C, P × 4; ไขมัน, LA, ALA, SFA × 9) ÷ พลังงานรวม ไม่เฉลี่ย % ของแต่ละมื้อ${pe && Object.values(pe).some(v => v && v.excluded) ? ` · %E† ไม่รวม ${Object.values(pe).find(v => v && v.excluded).excluded} รายการที่ไม่มีค่าพลังงาน` : ''} · "ยังยืนยันไม่ได้" = ยอดจากค่าที่ทราบยังไม่ถึงเกณฑ์ และมีรายการที่ไม่มีข้อมูล · * = ค่าฝึกในใบงาน</p>
       ${maternal() ? '<p class="note warn">ยาเสริมตามระบบฝากครรภ์/หลังคลอด แยกจากยอดอาหาร ให้ติดตามกับบุคลากรสุขภาพ · ไม่ใช้เกลือมากหรือเพิ่มตับเพื่อไล่ตัวเลข</p>' : ''}
       <p class="noprint"><button class="btn" id="checkPlate">ตรวจจาน</button> <button class="btn sec" id="print">ดาวน์โหลด PDF / พิมพ์</button> <button class="btn sec" id="copy">คัดลอกตาราง</button> <span id="copyMsg"></span></p>`;
     $('#step3').innerHTML = h;
@@ -213,7 +213,7 @@
       else if (t.dataset.go) go(+t.dataset.go);
       else if (t.dataset.cat) { state.cat = t.dataset.cat; state.band = null; state.groupId = null; if (maternal()) state.sex = 'F'; changed(); }
       else if (t.dataset.meal) { state.meal = t.dataset.meal; save(); renderSide(); renderGrid(); }
-      else if (t.dataset.add) { const f = foodsById.get(t.dataset.add); state.meals[state.meal].push({ id: f.id, value: 100, mode: 'unit' }); state.checked = false; save(); renderSide(); renderGrid(); toast('ใส่ ' + f.n + ' ลงจานแล้ว'); }
+      else if (t.dataset.add) { const f = foodsById.get(t.dataset.add); state.meals[state.meal].push({ id: f.id, value: startAmount(f), mode: 'unit' }); state.checked = false; save(); renderSide(); renderGrid(); toast('ใส่ ' + f.n + ' ' + startAmount(f) + ' ' + f.u + ' ลงจานแล้ว · ปรับปริมาณได้ในรายการ'); }
       else if (t.dataset.del) { state.meals[state.meal].splice(+t.dataset.del, 1); save(); renderSide(); renderGrid(); }
       else if (t.dataset.shopcat) { shop.cat = t.dataset.shopcat; shop.n = 24; document.querySelectorAll('.chipbtn').forEach(b => b.classList.toggle('on', b === t)); renderGrid(); }
       else if (t.id === 'moreBtn') { shop.n += 24; renderGrid(); }
@@ -250,6 +250,14 @@
     });
   }
 
+  /* first amount when a food goes on the plate: one household unit, or a typical serving in grams.
+     (iPad feedback 2026-12-01: every item started at 100, so salt went in as 100 g.) */
+  const START_G = { fat: 5, other: 2, milk: 200 };
+  function startAmount(f) {
+    if (!['g', 'ml'].includes(f.u)) return 1;
+    return START_G[f.g] || 100;
+  }
+
   async function init() {
     load();
     try {
@@ -264,6 +272,8 @@
       $('#loading').hidden = true;
       $('#foot').innerHTML = `เวอร์ชันทดลอง · เกณฑ์: Thai DRI 2563 หน้า 439–442 · ฐานอาหาร ${DB.foods.length} ระเบียน (Thai DRI 2563, USDA SR Legacy 2018) จาก "ค้นอาหารและสารอาหาร" รุ่น 1.1.3 · ไม่มีการส่งข้อมูลที่กรอกออกจากเครื่อง`;
       wire(); go(1);
+      /* print = plate + daily summary, whichever step the student is on (iPad Safari prints via Share) */
+      window.addEventListener('beforeprint', () => { try { renderStep2(); renderStep3(); } catch (x) { /* keep what is on screen */ } });
     } catch (e) { $('#loading').textContent = 'โหลดข้อมูลไม่สำเร็จ: ' + e.message; }
     if (!window.TNP_BUNDLE && location.protocol.startsWith('http') && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
   }
